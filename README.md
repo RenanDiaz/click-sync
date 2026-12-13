@@ -50,6 +50,17 @@ JSON over `wss://…/api/sessions/:code/ws` (the host adds `?token=`). Types in 
 
 `segments` is the timeline: each segment says "from `startAt` (beat 1 of a bar) play at this tempo". Count-in bars, songs with a set number of bars, setlists and cues can all be built as more segments on the same timeline.
 
+## Roadmap
+
+- Count-in bars
+- Click sound selection
+- Cues
+- Songs defined by number of bars
+- Setlists: several songs in a row with time between them
+- Session security
+- Tempo and meter changes (scheduled, within a song)
+- **Lighting sync with SoundSwitch (or any Ableton Link app).** Browsers can't speak Link (UDP multicast on the LAN), so it needs a small Node bridge on a laptop on the same network as SoundSwitch: it joins the session over WebSocket like any device, syncs its clock with the server, and drives Link's tempo and bar phase from the `segments` (or, the other way round, acts as host and follows Link). First step: confirm which sync protocols the installed SoundSwitch version accepts (Ableton Link, MIDI clock).
+
 ## Known limits of the proof of concept
 
 - The host token only lives in the tab that created the session (sessionStorage). Closing that tab loses control of the session.
