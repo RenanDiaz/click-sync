@@ -7,7 +7,7 @@ const BURST_COUNT = 10;
 const BURST_GAP_MS = 60;
 const PING_EVERY_MS = 2000;
 
-/** WebSocket con reconexión automática y pings de reloj. */
+/** WebSocket with automatic reconnection and clock pings. */
 export class Connection {
   status: ConnStatus = "connecting";
   private ws: WebSocket | null = null;

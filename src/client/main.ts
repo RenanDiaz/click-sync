@@ -10,6 +10,7 @@ import {
 } from "../shared/protocol";
 import { ServerClock } from "./clock";
 import { Connection, type ConnStatus } from "./connection";
+import { applyStatic, getLang, LANG_NAMES, onLangChange, setLang, t, type Lang } from "./i18n";
 import { Metronome } from "./metronome";
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -30,7 +31,18 @@ const prefs = {
   },
 };
 
-// ---------- Inicio ----------
+// ---------- Language ----------
+
+const langSelects = document.querySelectorAll<HTMLSelectElement>(".lang-select");
+for (const sel of langSelects) {
+  for (const [code, name] of Object.entries(LANG_NAMES)) sel.add(new Option(name, code));
+  sel.value = getLang();
+  sel.addEventListener("change", () => setLang(sel.value as Lang));
+}
+onLangChange(() => langSelects.forEach((s) => (s.value = getLang())));
+applyStatic();
+
+// ---------- Home ----------
 
 function showHome(error?: string) {
   $("session").hidden = true;
@@ -39,6 +51,7 @@ function showHome(error?: string) {
   err.hidden = !error;
   err.textContent = error ?? "";
 }
+onLangChange(() => ($("home-error").hidden = true));
 
 $("create").addEventListener("click", async () => {
   const btn = $<HTMLButtonElement>("create");
@@ -51,7 +64,7 @@ $("create").addEventListener("click", async () => {
     history.pushState(null, "", `/?s=${code}`);
     startSession(code);
   } catch (e) {
-    showHome(`No se pudo crear la sesión: ${(e as Error).message}`);
+    showHome(t("home.createFailed", { msg: (e as Error).message }));
   } finally {
     btn.disabled = false;
   }
@@ -60,14 +73,14 @@ $("create").addEventListener("click", async () => {
 $("join-form").addEventListener("submit", (ev) => {
   ev.preventDefault();
   const code = $<HTMLInputElement>("join-code").value.trim().toUpperCase();
-  if (!/^[A-Z0-9]{4,8}$/.test(code)) return showHome("Escribe el código que te pasó el host.");
+  if (!/^[A-Z0-9]{4,8}$/.test(code)) return showHome(t("home.join.invalid"));
   history.pushState(null, "", `/?s=${code}`);
   startSession(code);
 });
 
 window.addEventListener("popstate", () => location.reload());
 
-// ---------- Sesión ----------
+// ---------- Session ----------
 
 let started = false;
 
@@ -87,8 +100,10 @@ function startSession(code: string) {
   let isHost = false;
   let state: SessionState | null = null;
   let peers = 0;
+  let editing = false;
 
-  const conn = new Connection(code, sessionStorage.getItem(hostKey(code)), clock, onMessage, onStatus);
+  const conn = new Connection(code, sessionStorage.getItem(hostKey(code)), clock, onMessage, renderStatus);
+  renderStatus(conn.status);
 
   function onMessage(msg: ServerMsg) {
     switch (msg.t) {
@@ -112,18 +127,6 @@ function startSession(code: string) {
     }
   }
 
-  function onStatus(s: ConnStatus) {
-    const labels: Record<ConnStatus, string> = {
-      connecting: "Conectando…",
-      open: "Conectado",
-      closed: "Reconectando…",
-      not_found: "Sin sesión",
-    };
-    const el = $("conn");
-    el.textContent = labels[s];
-    el.dataset.ok = String(s === "open");
-  }
-
   function applyState(s: SessionState) {
     state = s;
     metro.setState(s);
@@ -132,21 +135,27 @@ function startSession(code: string) {
 
   // ---- Render ----
 
+  function renderStatus(s: ConnStatus) {
+    const el = $("conn");
+    el.textContent = t(`conn.${s}`);
+    el.dataset.ok = String(s === "open");
+  }
+
   function renderRole() {
-    $("role").textContent = isHost ? "Host" : "Músico";
+    $("role").textContent = t(isHost ? "role.host" : "role.player");
     $("host-controls").hidden = !isHost;
     $("player-hint").hidden = isHost;
     renderPeers();
   }
 
   function renderPeers() {
-    $("peers").textContent = `${peers} ${peers === 1 ? "dispositivo" : "dispositivos"}`;
+    $("peers").textContent = t("peers", { n: peers });
   }
 
   function renderTempo() {
     if (!state) return;
     const { tempo, playing, segments } = state;
-    // Mientras suena, lo que se muestra es lo que está sonando; el cambio pendiente va abajo.
+    // While playing, show what is sounding now; a pending change goes underneath.
     const now = clock.now();
     const current = playing
       ? [...segments].reverse().find((s) => s.startAt <= now) ?? segments[0]
@@ -157,7 +166,9 @@ function startSession(code: string) {
     const pending = playing ? segments.find((s) => s.startAt > now && s !== current) : undefined;
     const pend = $("pending");
     pend.hidden = !pending;
-    if (pending) pend.textContent = `Siguiente compás: ${formatBpm(pending.bpm)} BPM · ${pending.num}/${pending.den}`;
+    if (pending) {
+      pend.textContent = t("tempo.next", { bpm: formatBpm(pending.bpm), meter: `${pending.num}/${pending.den}` });
+    }
 
     buildBeats(current.num);
 
@@ -168,7 +179,7 @@ function startSession(code: string) {
       $<HTMLSelectElement>("den").value = String(tempo.den);
     }
     const play = $("play");
-    play.textContent = playing ? "■ Stop" : "▶ Play";
+    play.textContent = t(playing ? "controls.stop" : "controls.play");
     play.dataset.playing = String(playing);
   }
 
@@ -186,7 +197,7 @@ function startSession(code: string) {
     );
   }
 
-  // Animación de pulsos: se enciende el último pulso cuya hora ya pasó.
+  // Beat animation: light the latest beat whose time has passed.
   let lit: { perf: number } | null = null;
   function frame() {
     const now = performance.now();
@@ -197,7 +208,7 @@ function startSession(code: string) {
       buildBeats(current.num);
       const dots = $("beats").children;
       for (let i = 0; i < dots.length; i++) dots[i].classList.toggle("on", i === current.beat);
-      // Un cambio de tempo pendiente pasa a ser el actual justo en su primer pulso.
+      // A pending tempo change becomes the current one exactly on its first beat.
       if (current.beat === 0) renderTempo();
     }
     if (!state?.playing && lit) {
@@ -208,18 +219,17 @@ function startSession(code: string) {
   }
   requestAnimationFrame(frame);
 
-  // ---- Controles del host ----
+  // ---- Host controls ----
 
   const numSel = $<HTMLSelectElement>("num");
   for (let n = NUM_MIN; n <= NUM_MAX; n++) numSel.add(new Option(String(n), String(n)));
 
-  let editing = false;
   let sendTimer: number | null = null;
-  function sendTempo(t: Tempo, immediate = false) {
+  function sendTempo(tempo: Tempo, immediate = false) {
     if (sendTimer != null) clearTimeout(sendTimer);
     const go = () => {
       editing = false;
-      conn.send({ t: "set", tempo: t });
+      conn.send({ t: "set", tempo });
     };
     editing = true;
     if (immediate) go();
@@ -236,23 +246,22 @@ function startSession(code: string) {
 
   for (const btn of document.querySelectorAll<HTMLButtonElement>("[data-step]")) {
     btn.addEventListener("click", () => {
-      const t = currentInputs();
-      t.bpm = clamp(Math.round(t.bpm + Number(btn.dataset.step)), BPM_MIN, BPM_MAX);
-      $<HTMLInputElement>("bpm").value = String(t.bpm);
-      $<HTMLInputElement>("bpm-range").value = String(t.bpm);
-      sendTempo(t);
+      const tempo = currentInputs();
+      tempo.bpm = clamp(Math.round(tempo.bpm + Number(btn.dataset.step)), BPM_MIN, BPM_MAX);
+      $<HTMLInputElement>("bpm").value = String(tempo.bpm);
+      $<HTMLInputElement>("bpm-range").value = String(tempo.bpm);
+      sendTempo(tempo);
     });
   }
   $("bpm-range").addEventListener("input", (e) => {
-    const v = (e.target as HTMLInputElement).value;
-    $<HTMLInputElement>("bpm").value = v;
+    $<HTMLInputElement>("bpm").value = (e.target as HTMLInputElement).value;
     sendTempo(currentInputs());
   });
   $("bpm").addEventListener("change", () => {
-    const t = currentInputs();
-    $<HTMLInputElement>("bpm").value = String(t.bpm);
-    $<HTMLInputElement>("bpm-range").value = String(t.bpm);
-    sendTempo(t, true);
+    const tempo = currentInputs();
+    $<HTMLInputElement>("bpm").value = String(tempo.bpm);
+    $<HTMLInputElement>("bpm-range").value = String(tempo.bpm);
+    sendTempo(tempo, true);
   });
   numSel.addEventListener("change", () => sendTempo(currentInputs(), true));
   $("den").addEventListener("change", () => sendTempo(currentInputs(), true));
@@ -262,7 +271,7 @@ function startSession(code: string) {
     conn.send({ t: state?.playing ? "stop" : "play" });
   });
 
-  // ---- Audio, pantalla y ajustes ----
+  // ---- Audio, screen and settings ----
 
   let wakeLock: WakeLockSentinel | null = null;
   async function keepAwake() {
@@ -272,7 +281,7 @@ function startSession(code: string) {
         wakeLock.addEventListener("release", () => (wakeLock = null));
       }
     } catch {
-      // sin HTTPS o sin permiso: no pasa nada
+      // no HTTPS or no permission: not a problem
     }
   }
 
@@ -287,7 +296,7 @@ function startSession(code: string) {
     if (document.visibilityState !== "visible") return;
     await keepAwake();
     if (metro.ctx && metro.ctx.state !== "running") {
-      // Algunos navegadores suspenden el audio en segundo plano y piden otro toque.
+      // Some browsers suspend audio in the background and need another tap.
       await metro.ctx.resume().catch(() => {});
       $("unlock").hidden = metro.unlocked;
     }
@@ -309,11 +318,11 @@ function startSession(code: string) {
   $("share").addEventListener("click", async () => {
     const url = `${location.origin}/?s=${code}`;
     if (navigator.share) {
-      await navigator.share({ title: "ClickSync", text: `Únete a la sesión ${code}`, url }).catch(() => {});
+      await navigator.share({ title: "ClickSync", text: t("session.shareText", { code }), url }).catch(() => {});
     } else {
       await navigator.clipboard.writeText(url);
-      $("share").textContent = "¡Copiado!";
-      setTimeout(() => ($("share").textContent = "Compartir"), 1500);
+      $("share").textContent = t("session.copied");
+      setTimeout(() => ($("share").textContent = t("session.share")), 1500);
     }
   });
 
@@ -324,20 +333,30 @@ function startSession(code: string) {
   $("leave").addEventListener("click", leave);
   $("gone-home").addEventListener("click", leave);
 
-  // Información de sincronización (para la prueba de concepto).
-  setInterval(() => {
+  // Sync diagnostics (proof of concept).
+  function renderSyncInfo() {
     const out = metro.outputLatencyMs;
     $("sync-info").innerHTML = [
-      ["Reloj", clock.ready ? "sincronizado" : `sincronizando (${clock.sampleCount})`],
-      ["Ida y vuelta", `${clock.rtt.toFixed(0)} ms`],
-      ["Incertidumbre", `±${(clock.spread / 2).toFixed(1)} ms`],
-      ["Latencia de salida", out == null ? "—" : `${out.toFixed(0)} ms`],
+      [t("sync.clock"), clock.ready ? t("sync.synced") : t("sync.syncing", { n: clock.sampleCount })],
+      [t("sync.rtt"), `${clock.rtt.toFixed(0)} ms`],
+      [t("sync.uncertainty"), `±${(clock.spread / 2).toFixed(1)} ms`],
+      [t("sync.outputLatency"), out == null ? "—" : `${out.toFixed(0)} ms`],
     ]
       .map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`)
       .join("");
-  }, 500);
+  }
+  setInterval(renderSyncInfo, 500);
 
-  // Para pruebas desde la consola o automatizadas.
+  onLangChange(() => {
+    renderStatus(conn.status);
+    if (state) {
+      renderRole();
+      renderTempo();
+    }
+    renderSyncInfo();
+  });
+
+  // For testing from the console or automation.
   Object.assign(window, { __clicksync: { clock, metro, conn, getState: () => state } });
 }
 
@@ -349,7 +368,7 @@ function formatBpm(bpm: number) {
   return Number.isInteger(bpm) ? String(bpm) : bpm.toFixed(1);
 }
 
-// ---------- Arranque ----------
+// ---------- Startup ----------
 
 const initial = new URLSearchParams(location.search).get("s")?.toUpperCase();
 if (initial) startSession(initial);

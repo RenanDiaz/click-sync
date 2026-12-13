@@ -13,13 +13,13 @@ interface Attachment {
   host: boolean;
 }
 
-/** Una sesión sin nadie conectado se borra después de este tiempo. */
+/** A session with nobody connected is deleted after this long. */
 const IDLE_TTL_MS = 24 * 60 * 60 * 1000;
 
 /**
- * Una instancia por sesión. Es el único coordinador de la sesión: guarda el tempo,
- * decide cuándo arranca el metrónomo y le responde los pings de reloj a cada músico.
- * Usa la API de WebSockets con hibernación, así que el estado vive en storage.
+ * One instance per session. It is the session's only coordinator: it stores the tempo,
+ * decides when the metronome starts and answers every player's clock pings.
+ * Uses the hibernatable WebSocket API, so state lives in storage.
  */
 export class SessionRoom extends DurableObject<Env> {
   private hostToken: string | null = null;
@@ -33,7 +33,7 @@ export class SessionRoom extends DurableObject<Env> {
     });
   }
 
-  /** RPC desde el Worker al crear la sesión. Devuelve false si el código ya existe. */
+  /** RPC from the Worker when creating the session. Returns false if the code is taken. */
   async init(hostToken: string): Promise<boolean> {
     if (this.hostToken) return false;
     this.hostToken = hostToken;
@@ -52,13 +52,13 @@ export class SessionRoom extends DurableObject<Env> {
   }
 
   async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {
-    // Dentro de un Worker el reloj avanza con cada E/S: aquí vale el instante en que llegó el mensaje.
+    // Inside a Worker the clock advances on I/O: here it is the moment the message arrived.
     const now = Date.now();
     let msg: ClientMsg;
     try {
       msg = JSON.parse(typeof raw === "string" ? raw : new TextDecoder().decode(raw));
     } catch {
-      return this.send(ws, { t: "error", code: "bad_request", message: "JSON inválido" });
+      return this.send(ws, { t: "error", code: "bad_request", message: "Invalid JSON" });
     }
 
     if (msg.t === "ping") {
@@ -67,7 +67,7 @@ export class SessionRoom extends DurableObject<Env> {
 
     if (msg.t === "hello") {
       if (!this.hostToken) {
-        this.send(ws, { t: "error", code: "not_found", message: "La sesión no existe" });
+        this.send(ws, { t: "error", code: "not_found", message: "Session not found" });
         ws.close(4004, "not_found");
         return;
       }
@@ -79,13 +79,13 @@ export class SessionRoom extends DurableObject<Env> {
 
     const { host } = (ws.deserializeAttachment() as Attachment | null) ?? { host: false };
     if (!host) {
-      return this.send(ws, { t: "error", code: "not_host", message: "Solo el host controla el metrónomo" });
+      return this.send(ws, { t: "error", code: "not_host", message: "Only the host controls the metronome" });
     }
 
     switch (msg.t) {
       case "set": {
         const tempo = sanitizeTempo(msg.tempo);
-        if (!tempo) return this.send(ws, { t: "error", code: "bad_request", message: "Tempo inválido" });
+        if (!tempo) return this.send(ws, { t: "error", code: "bad_request", message: "Invalid tempo" });
         const segments = this.state.playing ? scheduleChange(this.state.segments, tempo, now) : [];
         await this.update({ ...this.state, tempo, segments });
         return;
@@ -104,7 +104,7 @@ export class SessionRoom extends DurableObject<Env> {
         return;
       }
       default:
-        this.send(ws, { t: "error", code: "bad_request", message: "Mensaje desconocido" });
+        this.send(ws, { t: "error", code: "bad_request", message: "Unknown message" });
     }
   }
 
@@ -112,7 +112,7 @@ export class SessionRoom extends DurableObject<Env> {
     try {
       ws.close(code, reason);
     } catch {
-      // ya estaba cerrado
+      // already closed
     }
     this.broadcast({ t: "peers", peers: this.peerCount(ws) }, ws);
   }
@@ -147,7 +147,7 @@ export class SessionRoom extends DurableObject<Env> {
     try {
       ws.send(JSON.stringify(msg));
     } catch {
-      // socket cerrándose
+      // socket closing
     }
   }
 
@@ -158,7 +158,7 @@ export class SessionRoom extends DurableObject<Env> {
       try {
         s.send(data);
       } catch {
-        // socket cerrándose
+        // socket closing
       }
     }
   }

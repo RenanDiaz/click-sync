@@ -1,31 +1,31 @@
 import { beatAfter, type Segment, type SessionState } from "../shared/protocol";
 import type { ServerClock } from "./clock";
 
-/** Cuánto hacia adelante se programan los clics en el AudioContext. */
+/** How far ahead clicks are scheduled on the AudioContext. */
 const LOOKAHEAD_MS = 250;
 const TICK_MS = 25;
 
 export interface VisualBeat {
-  perf: number; // performance.now() en que se debe ver
+  perf: number; // performance.now() when it should be shown
   beat: number;
   num: number;
 }
 
 /**
- * Programa los clics en el reloj de audio a partir de los tramos que manda el servidor.
- * Cadena de tiempos: servidor -> performance.now() (ServerClock) -> AudioContext (getOutputTimestamp).
+ * Schedules clicks on the audio clock from the segments the server sends.
+ * Time chain: server -> performance.now() (ServerClock) -> AudioContext (getOutputTimestamp).
  */
 export class Metronome {
   ctx: AudioContext | null = null;
-  /** Ajuste manual en ms: positivo adelanta el clic (útil con Bluetooth o salidas lentas). */
+  /** Manual offset in ms: positive plays the click earlier (for Bluetooth or slow outputs). */
   latencyMs = 0;
   volume = 0.8;
   readonly visuals: VisualBeat[] = [];
-  /** Solo para depurar: cuándo debía sonar cada pulso, en ms de época de este equipo. */
+  /** Debug only: when each beat was due, in this device's epoch ms. */
   readonly debugLog: { epoch: number; beat: number }[] = [];
 
   private segments: Segment[] = [];
-  private cursor = 0; // tiempo del servidor del último pulso programado
+  private cursor = 0; // server time of the last scheduled beat
   private scheduled: { osc: OscillatorNode; at: number }[] = [];
   private audioMinusPerf: number | null = null;
   private timer: number | null = null;
@@ -36,16 +36,16 @@ export class Metronome {
     return this.ctx?.state === "running";
   }
 
-  /** Hay que llamarlo desde un toque del usuario (iOS/Android no dejan sonar sin gesto). */
+  /** Must be called from a user tap (iOS/Android block audio without a gesture). */
   async unlock() {
-    // Safari 17+: que suene aunque el iPhone esté en silencio.
+    // Safari 17+: play even when the iPhone is on silent.
     const audioSession = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
     if (audioSession) audioSession.type = "playback";
 
     if (!this.ctx) this.ctx = new AudioContext({ latencyHint: "interactive" });
     if (this.ctx.state !== "running") await this.ctx.resume();
 
-    // Un buffer en silencio termina de destrabar el audio en iOS viejos.
+    // A silent buffer finishes unlocking audio on older iOS.
     const buf = this.ctx.createBuffer(1, 1, this.ctx.sampleRate);
     const src = this.ctx.createBufferSource();
     src.buffer = buf;
@@ -55,10 +55,10 @@ export class Metronome {
     if (this.timer == null) this.timer = window.setInterval(() => this.tick(), TICK_MS);
   }
 
-  /** Latencia de salida estimada en ms (lo que tarda un clic programado en oírse). */
+  /** Estimated output latency in ms (how long a scheduled click takes to be heard). */
   get outputLatencyMs(): number | null {
     if (!this.ctx || this.audioMinusPerf == null) return null;
-    // Lo programado para currentTime se oye en (currentTime - audioMinusPerf) del reloj de performance.
+    // What is scheduled for currentTime is heard at (currentTime - audioMinusPerf) on the performance clock.
     return (this.ctx.currentTime - this.audioMinusPerf) * 1000 - performance.now();
   }
 
@@ -70,7 +70,7 @@ export class Metronome {
     }
     const wasPlaying = this.segments.length > 0;
     this.segments = state.segments;
-    // Los cambios llegan con más margen que el lookahead, así que lo ya programado sigue valiendo.
+    // Changes arrive with more lead than the lookahead, so what is already scheduled stays valid.
     if (!wasPlaying) this.cursor = this.clock.now();
     this.tick();
   }
@@ -81,7 +81,7 @@ export class Metronome {
       try {
         if (at > now) osc.stop();
       } catch {
-        // ya terminó
+        // already finished
       }
     }
     this.scheduled = [];
@@ -93,7 +93,7 @@ export class Metronome {
     let est: number;
     const ts = ctx.getOutputTimestamp?.();
     if (ts && ts.performanceTime && ts.contextTime) {
-      // contextTime es lo que se está oyendo justo en performanceTime: ya incluye la latencia de salida.
+      // contextTime is what is being heard right at performanceTime: output latency is already included.
       est = ts.contextTime - ts.performanceTime / 1000;
     } else {
       const lat = ctx.outputLatency || ctx.baseLatency || 0;
@@ -113,11 +113,11 @@ export class Metronome {
     if (!this.clock.ready || this.segments.length === 0) return;
 
     const now = this.clock.now();
-    // Si el timer se durmió (pestaña en segundo plano) no recupera pulsos viejos.
+    // If the timer slept (background tab), don't catch up on old beats.
     if (this.cursor < now - 1000) this.cursor = now - 1;
 
     let b = beatAfter(this.segments, this.cursor);
-    // El tope de vueltas es un seguro: un pulso que no avanza nunca debe colgar la página.
+    // The iteration cap is a safety net: a beat that doesn't advance must never hang the page.
     for (let guard = 0; b && b.time > this.cursor && b.time <= now + LOOKAHEAD_MS && guard < 64; guard++) {
       this.schedule(b.time, b.beat, b.num);
       this.cursor = b.time;
@@ -138,7 +138,7 @@ export class Metronome {
     this.debugLog.push({ epoch: performance.timeOrigin + perf, beat });
     if (this.debugLog.length > 200) this.debugLog.shift();
 
-    if (at < ctx.currentTime - 0.005) return; // llegó tarde: mejor callar que sonar fuera de tiempo
+    if (at < ctx.currentTime - 0.005) return; // too late: better silent than off the beat
 
     const accent = beat === 0;
     const osc = ctx.createOscillator();

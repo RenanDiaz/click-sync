@@ -143,7 +143,7 @@ p {
   padding: 0 14px;
 }
 
-/* Sesión */
+/* Session */
 .topbar {
   display: flex;
   align-items: center;
@@ -352,4 +352,20 @@ input[type="range"] {
   padding: 24px;
   text-align: center;
   z-index: 10;
+}
+
+.brand-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.lang-select {
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  font: inherit;
+  font-size: 0.9rem;
+  padding: 6px 10px;
 }

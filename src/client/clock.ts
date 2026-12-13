@@ -1,8 +1,8 @@
-// Estimación del reloj del servidor al estilo NTP: cada ping mide ida y vuelta (RTT)
-// y el desfase se toma de las muestras con menor RTT, que son las más confiables.
+// NTP-style server clock estimate: each ping measures the round trip (RTT) and the
+// offset comes from the samples with the lowest RTT, which are the most reliable.
 
 interface Sample {
-  offset: number; // servidor - performance.now()
+  offset: number; // server - performance.now()
   rtt: number;
 }
 
@@ -11,10 +11,10 @@ export const MIN_SAMPLES = 5;
 
 export class ServerClock {
   private samples: Sample[] = [];
-  /** reloj del servidor = performance.now() + offset */
+  /** server clock = performance.now() + offset */
   offset = 0;
   rtt = 0;
-  /** Dispersión (ms) de los desfases de las mejores muestras: una idea del error. */
+  /** Spread (ms) of the best samples' offsets: a rough error estimate. */
   spread = 0;
 
   get ready() {
@@ -40,7 +40,7 @@ export class ServerClock {
     this.spread = offsets[offsets.length - 1] - offsets[0];
   }
 
-  /** Al volver de segundo plano el reloj del sistema puede haberse movido: se empieza de cero. */
+  /** Coming back from the background the system clock may have moved: start over. */
   reset() {
     this.samples = [];
   }

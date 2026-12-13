@@ -1,54 +1,58 @@
 # ClickSync
 
-Un metrónomo para toda la banda, sincronizado entre celulares. El host crea una sesión, elige tempo y compás, y da play; todos los que se unieron con el código oyen el clic al mismo tiempo.
+One metronome for the whole band, synced across phones. The host creates a session, picks tempo and meter, and hits play; everyone who joined with the code hears the click at the same time.
 
-Prueba de concepto sobre **Cloudflare Workers + Durable Objects**.
+Proof of concept on **Cloudflare Workers + Durable Objects**. Live at https://click-sync.renandiazreyes.workers.dev
 
-## Cómo se sincroniza
+## How sync works
 
-1. **Un coordinador por sesión.** Cada sesión es un Durable Object (`src/worker/session.ts`) que tiene los WebSockets de todos los conectados, guarda el tempo y es el único reloj que cuenta.
-2. **Estimación del reloj (estilo NTP).** Cada celular manda `ping` con su `performance.now()` y el servidor responde con su hora. Con la ida y vuelta estima `offset = servidor − local`, quedándose con las muestras de menor ida y vuelta (`src/client/clock.ts`).
-3. **Arranque en el futuro.** Cuando el host da play, el servidor no dice «suena ya». Dice «el pulso 1 es en la hora del servidor `T` = ahora + 1.2 s». Cada celular convierte `T` a su propio reloj.
-4. **Programación en el reloj de audio.** Los clics se programan en el `AudioContext` con 250 ms de anticipación (no con `setTimeout`). `getOutputTimestamp()` traduce el reloj de audio a `performance.now()` y ya incluye la latencia de salida (`src/client/metronome.ts`).
-5. **Cambios de tempo o compás mientras suena.** Entran en el siguiente inicio de compás que esté al menos 800 ms adelante, así ningún celular tiene programado algo que lo contradiga.
-6. **Ajuste manual por dispositivo.** «Compensar latencia» en «Ajustes de este dispositivo» cubre lo que el navegador no reporta (audífonos Bluetooth, por ejemplo).
+1. **One coordinator per session.** Each session is a Durable Object (`src/worker/session.ts`) that holds everyone's WebSocket, stores the tempo, and is the only clock that matters.
+2. **NTP-style clock estimate.** Each phone sends `ping`s with its `performance.now()` and the server replies with its time. From the round trip it estimates `offset = server − local`, keeping the samples with the lowest round trip (`src/client/clock.ts`).
+3. **Start in the future.** When the host hits play, the server doesn't say "play now". It says "beat 1 is at server time `T` = now + 1.2 s". Each phone converts `T` to its own clock.
+4. **Scheduled on the audio clock.** Clicks are scheduled on the `AudioContext` 250 ms ahead (not with `setTimeout`). `getOutputTimestamp()` maps the audio clock to `performance.now()` and already includes output latency (`src/client/metronome.ts`).
+5. **Tempo or meter changes while playing** land on the next downbeat at least 800 ms away, so no phone has already scheduled something that contradicts them.
+6. **Per-device manual offset.** "Latency compensation" under "Settings for this device" covers what the browser doesn't report (Bluetooth headphones, for example).
 
-## Desarrollo
+## Languages
+
+The UI is in English and Spanish (`src/client/i18n.ts`). It follows the browser's language and can be switched from the home screen or the session settings; the choice is saved per device. To add a language, add a dictionary with the same keys as `en` and its name to `LANG_NAMES`.
+
+## Development
 
 ```bash
 npm install
-npm run dev          # Vite + Worker en workerd, expuesto en la red local (--host)
+npm run dev          # Vite + the Worker in workerd, exposed on the local network (--host)
 ```
 
-Para probar con celulares: conéctalos al mismo Wi‑Fi y abre `http://<ip-de-tu-mac>:5173`. Sin HTTPS no funciona «mantener la pantalla encendida» (Wake Lock lo exige); en la versión desplegada sí.
+To try it on phones: put them on the same Wi‑Fi and open `http://<your-mac-ip>:5173`. Without HTTPS, "keep the screen on" doesn't work (Wake Lock requires it); on the deployed version it does.
 
-Prueba de extremo a extremo (host + 3 músicos + uno que entra tarde, contra local o desplegado):
+End-to-end test (host + 3 players + a late joiner, against local or deployed):
 
 ```bash
 node scripts/sync-test.ts http://localhost:5173
 ```
 
-## Despliegue
+## Deployment
 
 ```bash
 npx wrangler login
 npm run deploy
 ```
 
-Los Durable Objects con SQLite están en el plan gratis de Workers.
+Durable Objects with SQLite are on the Workers free plan.
 
-## Protocolo
+## Protocol
 
-JSON sobre `wss://…/api/sessions/:código/ws` (el host agrega `?token=`). Tipos en `src/shared/protocol.ts`.
+JSON over `wss://…/api/sessions/:code/ws` (the host adds `?token=`). Types in `src/shared/protocol.ts`.
 
-- Cliente → `hello`, `ping {c}` y, solo el host, `set {tempo}`, `play`, `stop`
-- Servidor → `welcome`, `state {tempo, playing, segments[]}`, `peers`, `pong {c, s}`, `error`
+- Client → `hello`, `ping {c}` and, host only, `set {tempo}`, `play`, `stop`
+- Server → `welcome`, `state {tempo, playing, segments[]}`, `peers`, `pong {c, s}`, `error`
 
-`segments` es la línea de tiempo: cada tramo dice «desde `startAt` (pulso 1 de un compás) suena con este tempo». La precuenta, las canciones por cantidad de compases, los setlists y los cues se pueden construir como más tramos sobre la misma línea de tiempo.
+`segments` is the timeline: each segment says "from `startAt` (beat 1 of a bar) play at this tempo". Count-in bars, songs with a set number of bars, setlists and cues can all be built as more segments on the same timeline.
 
-## Límites conocidos de la prueba de concepto
+## Known limits of the proof of concept
 
-- El token del host solo vive en la pestaña que creó la sesión (sessionStorage). Si se cierra esa pestaña, se pierde el control de la sesión.
-- Un navegador en segundo plano (otra app, pantalla apagada) puede pausar el audio. Hay que tener la app abierta al frente; por eso pide mantener la pantalla encendida.
-- iPhone: desde Safari 17 suena aunque esté en silencio (`navigator.audioSession`); en versiones anteriores respeta el interruptor de silencio.
-- Las sesiones sin nadie conectado se borran a las 24 h.
+- The host token only lives in the tab that created the session (sessionStorage). Closing that tab loses control of the session.
+- A browser in the background (another app, screen off) can pause audio. Keep the app open in front; that's why it asks to keep the screen on.
+- iPhone: from Safari 17 it plays even on silent (`navigator.audioSession`); earlier versions respect the silent switch.
+- Sessions with nobody connected are deleted after 24 h.

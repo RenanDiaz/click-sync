@@ -1,6 +1,6 @@
 export { SessionRoom } from "./session";
 
-// Sin 0/O ni 1/I/L para que el código se pueda dictar en voz alta.
+// No 0/O or 1/I/L, so the code can be read out loud.
 const ALPHABET = "ABCDEFGHJKMNPQRSTUVWXYZ23456789";
 const CODE_RE = /^[A-Z0-9]{4,8}$/;
 
@@ -20,15 +20,15 @@ export default {
         const stub = env.SESSIONS.get(env.SESSIONS.idFromName(code));
         if (await stub.init(hostToken)) return Response.json({ code, hostToken });
       }
-      return new Response("No se pudo crear la sesión", { status: 503 });
+      return new Response("Could not create the session", { status: 503 });
     }
 
     const ws = url.pathname.match(/^\/api\/sessions\/([^/]+)\/ws$/);
     if (ws) {
       const code = ws[1].toUpperCase();
-      if (!CODE_RE.test(code)) return new Response("Código inválido", { status: 400 });
+      if (!CODE_RE.test(code)) return new Response("Invalid code", { status: 400 });
       if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
-        return new Response("Se esperaba WebSocket", { status: 426 });
+        return new Response("Expected a WebSocket", { status: 426 });
       }
       return env.SESSIONS.get(env.SESSIONS.idFromName(code)).fetch(request);
     }

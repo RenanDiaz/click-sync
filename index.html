@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es">
+<html lang="en">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -8,20 +8,24 @@
     <title>ClickSync</title>
   </head>
   <body>
+    <!-- Text is filled in by src/client/i18n.ts from the data-i18n keys. -->
     <main id="home" class="view" hidden>
       <header class="brand">
-        <h1>ClickSync</h1>
-        <p>Un metrónomo para toda la banda, cada quien en su celular.</p>
+        <div class="brand-row">
+          <h1>ClickSync</h1>
+          <select class="lang-select" aria-label="Language / Idioma"></select>
+        </div>
+        <p data-i18n="app.tagline"></p>
       </header>
 
       <section class="card">
-        <h2>Dirigir</h2>
-        <p class="muted">Creas la sesión, eliges tempo y compás, y das play para todos.</p>
-        <button id="create" class="btn primary">Crear sesión</button>
+        <h2 data-i18n="home.lead.title"></h2>
+        <p class="muted" data-i18n="home.lead.body"></p>
+        <button id="create" class="btn primary" data-i18n="home.create"></button>
       </section>
 
       <section class="card">
-        <h2>Unirme</h2>
+        <h2 data-i18n="home.join.title"></h2>
         <form id="join-form" class="join">
           <input
             id="join-code"
@@ -30,10 +34,9 @@
             autocapitalize="characters"
             spellcheck="false"
             maxlength="8"
-            placeholder="CÓDIGO"
-            aria-label="Código de la sesión"
+            data-i18n-attr="placeholder:home.join.placeholder,aria-label:home.join.label"
           />
-          <button class="btn">Unirme</button>
+          <button class="btn" data-i18n="home.join.button"></button>
         </form>
       </section>
       <p id="home-error" class="error" hidden></p>
@@ -41,12 +44,17 @@
 
     <main id="session" class="view" hidden>
       <header class="topbar">
-        <button id="leave" class="link" aria-label="Salir de la sesión">← Salir</button>
+        <button
+          id="leave"
+          class="link"
+          data-i18n="session.leave"
+          data-i18n-attr="aria-label:session.leave.label"
+        ></button>
         <div class="code-box">
-          <span class="muted">Sesión</span>
+          <span class="muted" data-i18n="session.label"></span>
           <strong id="code"></strong>
         </div>
-        <button id="share" class="link">Compartir</button>
+        <button id="share" class="link" data-i18n="session.share"></button>
       </header>
 
       <div class="status-row">
@@ -74,7 +82,7 @@
         </div>
         <input id="bpm-range" type="range" min="20" max="300" step="1" aria-label="BPM" />
         <div class="meter-row">
-          <label>Compás
+          <label><span data-i18n="controls.meter"></span>
             <select id="num"></select>
           </label>
           <span class="slash">/</span>
@@ -87,32 +95,36 @@
             </select>
           </label>
         </div>
-        <button id="play" class="btn primary big">▶ Play</button>
+        <button id="play" class="btn primary big"></button>
       </section>
 
-      <p id="player-hint" class="muted center" hidden>El host controla el tempo y el play.</p>
+      <p id="player-hint" class="muted center" data-i18n="player.hint" hidden></p>
 
       <details class="settings">
-        <summary>Ajustes de este dispositivo</summary>
+        <summary data-i18n="settings.title"></summary>
         <label class="slider">
-          <span>Volumen</span>
+          <span data-i18n="settings.language"></span>
+          <select class="lang-select"></select>
+        </label>
+        <label class="slider">
+          <span data-i18n="settings.volume"></span>
           <input id="volume" type="range" min="0" max="1" step="0.05" />
         </label>
         <label class="slider">
-          <span>Compensar latencia <b id="latency-val"></b></span>
+          <span><span data-i18n="settings.latency"></span> <b id="latency-val"></b></span>
           <input id="latency" type="range" min="-150" max="300" step="5" />
-          <small class="muted">Súbelo si este celular suena tarde (por ejemplo con audífonos Bluetooth).</small>
+          <small class="muted" data-i18n="settings.latency.help"></small>
         </label>
         <dl id="sync-info" class="sync-info"></dl>
       </details>
 
       <div id="unlock" class="overlay">
-        <button id="unlock-btn" class="btn primary big">Toca para activar el sonido</button>
-        <p class="muted">Los celulares solo dejan sonar audio después de un toque.</p>
+        <button id="unlock-btn" class="btn primary big" data-i18n="unlock.button"></button>
+        <p class="muted" data-i18n="unlock.help"></p>
       </div>
       <div id="gone" class="overlay" hidden>
-        <p>Esta sesión no existe o ya expiró.</p>
-        <button id="gone-home" class="btn">Volver al inicio</button>
+        <p data-i18n="gone.body"></p>
+        <button id="gone-home" class="btn" data-i18n="gone.home"></button>
       </div>
     </main>
 

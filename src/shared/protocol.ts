@@ -1,21 +1,21 @@
-// Mensajes y matemática de tiempo compartidos entre el Worker y el cliente.
-// Todos los tiempos "server" son milisegundos de época del reloj del servidor.
+// Messages and timing math shared by the Worker and the client.
+// All "server" times are epoch milliseconds on the server's clock.
 
 export interface Tempo {
-  bpm: number; // pulsos por minuto de la figura del denominador
-  num: number; // numerador del compás (pulsos por compás)
-  den: number; // denominador (2, 4, 8, 16): solo informativo por ahora
+  bpm: number; // beats per minute of the denominator's note value
+  num: number; // time signature numerator (beats per bar)
+  den: number; // denominator (2, 4, 8, 16): display only for now
 }
 
-/** Un tramo del metrónomo: desde `startAt` (pulso 1 del compás) suena con este tempo. */
+/** A metronome segment: from `startAt` (beat 1 of a bar) it plays at this tempo. */
 export interface Segment extends Tempo {
   startAt: number;
 }
 
 export interface SessionState {
-  tempo: Tempo; // lo que eligió el host
+  tempo: Tempo; // what the host picked
   playing: boolean;
-  /** Ordenados por startAt. Mientras suena hay uno o dos (el actual y un cambio pendiente). */
+  /** Sorted by startAt. While playing there are one or two (current plus a pending change). */
   segments: Segment[];
 }
 
@@ -40,9 +40,9 @@ export const NUM_MIN = 1;
 export const NUM_MAX = 16;
 export const DENOMINATORS = [2, 4, 8, 16] as const;
 
-/** Margen entre que el host da play y suena el primer pulso, para que llegue a todos. */
+/** Lead between the host pressing play and the first beat, so it reaches everyone. */
 export const START_LEAD_MS = 1200;
-/** Margen mínimo para aplicar un cambio de tempo mientras suena (se aplica en el siguiente compás). */
+/** Minimum lead for a tempo change while playing (it lands on a following downbeat). */
 export const CHANGE_LEAD_MS = 800;
 
 export const beatMs = (t: Tempo) => 60000 / t.bpm;
@@ -58,7 +58,7 @@ export function sanitizeTempo(t: unknown): Tempo | null {
   return { bpm: Math.round(bpm * 10) / 10, num, den };
 }
 
-/** El tramo que manda en el instante t (o el primero, si t es anterior a todos). */
+/** The segment in effect at time t (or the first one, if t is before all of them). */
 function segmentIndexAt(segs: Segment[], t: number): number {
   let idx = 0;
   for (let i = 0; i < segs.length; i++) if (segs[i].startAt <= t) idx = i;
@@ -66,18 +66,18 @@ function segmentIndexAt(segs: Segment[], t: number): number {
 }
 
 export interface Beat {
-  time: number; // tiempo del servidor
-  beat: number; // 0 = primer pulso del compás
+  time: number; // server time
+  beat: number; // 0 = first beat of the bar
   num: number;
 }
 
 /**
- * Tolerancia en ms. Los tiempos son de época (~1.8e12 ms), así que startAt + n·beatMs
- * arrastra errores de redondeo; sin esta tolerancia un pulso puede "repetirse" para siempre.
+ * Tolerance in ms. Times are epoch-based (~1.8e12 ms), so startAt + n·beatMs carries
+ * rounding error; without this tolerance a beat can "repeat" forever.
  */
 const EPS_MS = 0.01;
 
-/** El primer pulso posterior a t (al menos EPS_MS después). */
+/** The first beat after t (at least EPS_MS later). */
 export function beatAfter(segs: Segment[], t: number): Beat | null {
   if (segs.length === 0) return null;
   const i = segmentIndexAt(segs, t);
@@ -92,15 +92,15 @@ export function beatAfter(segs: Segment[], t: number): Beat | null {
 }
 
 /**
- * Programa un cambio de tempo mientras suena: el nuevo tempo empieza en el primer
- * inicio de compás que quede al menos CHANGE_LEAD_MS en el futuro.
+ * Schedules a tempo change while playing: the new tempo starts on the first
+ * downbeat that is at least CHANGE_LEAD_MS in the future.
  */
 export function scheduleChange(segs: Segment[], tempo: Tempo, now: number): Segment[] {
   const earliest = now + CHANGE_LEAD_MS;
   const i = segmentIndexAt(segs, earliest);
   const base = segs[i];
   if (earliest < base.startAt) {
-    // Ni siquiera ha empezado (play recién dado): cambia el tempo sin mover el arranque.
+    // Not even started yet (play just pressed): change the tempo, keep the start time.
     return [{ ...tempo, startAt: base.startAt }];
   }
   const bar = barMs(base);
