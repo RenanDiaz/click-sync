@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#0e0f12" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <title>ClickSync</title>
+  </head>
+  <body>
+    <main id="home" class="view" hidden>
+      <header class="brand">
+        <h1>ClickSync</h1>
+        <p>Un metrónomo para toda la banda, cada quien en su celular.</p>
+      </header>
+
+      <section class="card">
+        <h2>Dirigir</h2>
+        <p class="muted">Creas la sesión, eliges tempo y compás, y das play para todos.</p>
+        <button id="create" class="btn primary">Crear sesión</button>
+      </section>
+
+      <section class="card">
+        <h2>Unirme</h2>
+        <form id="join-form" class="join">
+          <input
+            id="join-code"
+            inputmode="text"
+            autocomplete="off"
+            autocapitalize="characters"
+            spellcheck="false"
+            maxlength="8"
+            placeholder="CÓDIGO"
+            aria-label="Código de la sesión"
+          />
+          <button class="btn">Unirme</button>
+        </form>
+      </section>
+      <p id="home-error" class="error" hidden></p>
+    </main>
+
+    <main id="session" class="view" hidden>
+      <header class="topbar">
+        <button id="leave" class="link" aria-label="Salir de la sesión">← Salir</button>
+        <div class="code-box">
+          <span class="muted">Sesión</span>
+          <strong id="code"></strong>
+        </div>
+        <button id="share" class="link">Compartir</button>
+      </header>
+
+      <div class="status-row">
+        <span id="role" class="pill"></span>
+        <span id="conn" class="pill"></span>
+        <span id="peers" class="pill"></span>
+      </div>
+
+      <section class="stage">
+        <div id="beats" class="beats" aria-hidden="true"></div>
+        <div class="tempo-readout">
+          <span id="bpm-readout" class="bpm"></span><span class="unit">BPM</span>
+          <span id="meter-readout" class="meter"></span>
+        </div>
+        <p id="pending" class="pending" hidden></p>
+      </section>
+
+      <section id="host-controls" class="controls" hidden>
+        <div class="bpm-row">
+          <button class="btn step" data-step="-5">−5</button>
+          <button class="btn step" data-step="-1">−1</button>
+          <input id="bpm" type="number" min="20" max="300" step="1" aria-label="BPM" />
+          <button class="btn step" data-step="1">+1</button>
+          <button class="btn step" data-step="5">+5</button>
+        </div>
+        <input id="bpm-range" type="range" min="20" max="300" step="1" aria-label="BPM" />
+        <div class="meter-row">
+          <label>Compás
+            <select id="num"></select>
+          </label>
+          <span class="slash">/</span>
+          <label>
+            <select id="den">
+              <option value="2">2</option>
+              <option value="4">4</option>
+              <option value="8">8</option>
+              <option value="16">16</option>
+            </select>
+          </label>
+        </div>
+        <button id="play" class="btn primary big">▶ Play</button>
+      </section>
+
+      <p id="player-hint" class="muted center" hidden>El host controla el tempo y el play.</p>
+
+      <details class="settings">
+        <summary>Ajustes de este dispositivo</summary>
+        <label class="slider">
+          <span>Volumen</span>
+          <input id="volume" type="range" min="0" max="1" step="0.05" />
+        </label>
+        <label class="slider">
+          <span>Compensar latencia <b id="latency-val"></b></span>
+          <input id="latency" type="range" min="-150" max="300" step="5" />
+          <small class="muted">Súbelo si este celular suena tarde (por ejemplo con audífonos Bluetooth).</small>
+        </label>
+        <dl id="sync-info" class="sync-info"></dl>
+      </details>
+
+      <div id="unlock" class="overlay">
+        <button id="unlock-btn" class="btn primary big">Toca para activar el sonido</button>
+        <p class="muted">Los celulares solo dejan sonar audio después de un toque.</p>
+      </div>
+      <div id="gone" class="overlay" hidden>
+        <p>Esta sesión no existe o ya expiró.</p>
+        <button id="gone-home" class="btn">Volver al inicio</button>
+      </div>
+    </main>
+
+    <script type="module" src="/src/client/main.ts"></script>
+  </body>
+</html>
